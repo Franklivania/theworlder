@@ -1,13 +1,15 @@
 import countries from "../../data/countries.json";
+import { placeStory } from "./sources";
 import citiesRaw from "../../data/cities.json";
 
-export type Intent = "places" | "food" | "phrases" | "survive" | "itinerary" | "ask" | "continue";
+export type Intent = "places" | "food" | "phrases" | "survive" | "itinerary" | "ask" | "continue" | "detail";
 
 export interface ExploreRequest {
   cca2: string;
   intent: Intent;
   city?: { name: string; lat: number; lon: number };
   question?: string;
+  place?: { title: string; lat?: number; lon?: number; kind?: string };
   history?: { role: "user" | "assistant"; content: string }[];
 }
 
@@ -44,7 +46,7 @@ export async function wikiSummary(title: string) {
   return j?.extract ? String(j.extract) : null;
 }
 
-const SKIP = /station|airport|school|university|hospital|district|ward|constituency|bridge|road|street|railway|line|interchange|council|company|bank|hotel|apartment|tower block|office/i;
+const SKIP = /bomb|attack|massacre|shooting|killing|murder|riot|coup|crash|disaster|accident|explosion|kidnap|prison break|insurg|uprising|protest|election|siege|assassin|hijack|stampede|earthquake|flood|outbreak|battle|scandal|trial|arrest|raid|station|airport|school|university|hospital|district|ward|constituency|bridge|road|street|railway|line|interchange|council|company|bank|hotel|apartment|tower block|office/i;
 
 export async function nearbyPlaces(lat: number, lon: number, radius = 10000, limit = 40) {
   const j = await json(
@@ -72,7 +74,21 @@ export async function gatherContext(req: ExploreRequest) {
     needPlaces && !req.city && cities[1] ? nearbyPlaces(cities[1].lat, cities[1].lon, 8000, 20) : Promise.resolve([]),
   ]);
 
+  const story = req.intent === "detail" && req.place?.title ? await placeStory(req.place.title, req.place) : null;
+
   return {
+    story: story
+      ? {
+          title: story.title,
+          description: story.description,
+          text: story.paragraphs.join("\n\n").slice(0, 4200),
+          lat: story.lat,
+          lon: story.lon,
+          wiki: story.title,
+          photos: story.photos,
+          nearby: story.nearby.map((n) => ({ title: n.title, kind: n.tag, lat: n.lat, lon: n.lon, blurb: n.blurb.slice(0, 120) })),
+        }
+      : null,
     country: {
       name: c.name,
       official: c.official,

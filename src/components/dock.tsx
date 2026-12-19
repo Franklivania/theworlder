@@ -13,7 +13,7 @@ export const INTENTS: { key: Intent; icon: string; label: string }[] = [
 ];
 
 /** The hotbar: one press per way of exploring, keys 1–6. */
-export function Dock({ active, onIntent, flat, onFlat, muted, onMute, enabled }: {
+export function Dock({ active, onIntent, flat, onFlat, muted, onMute, enabled, deckOn, onDeck }: {
   active: Intent | null;
   onIntent: (i: Intent) => void;
   flat: boolean;
@@ -21,6 +21,8 @@ export function Dock({ active, onIntent, flat, onFlat, muted, onMute, enabled }:
   muted: boolean;
   onMute: () => void;
   enabled: boolean;
+  deckOn?: boolean;
+  onDeck?: () => void;
 }) {
   return (
     <nav className="dock" aria-label="Explore">
@@ -39,6 +41,13 @@ export function Dock({ active, onIntent, flat, onFlat, muted, onMute, enabled }:
             <span className="dock__tip">{it.label}</span>
           </button>
         ))}
+      {enabled && onDeck && (
+        <button className={`dock__btn ${deckOn ? "is-on" : ""}`} style={{ "--i": INTENTS.length } as React.CSSProperties} onPointerEnter={() => bridge.sfx("hover")} onClick={onDeck} aria-label="Postcards">
+          <Glyph name="envelope" size="54%" />
+          <kbd>P</kbd>
+          <span className="dock__tip">Postcards</span>
+        </button>
+      )}
       {enabled && <span className="dock__sep" />}
       <button className={`dock__btn dock__btn--sm ${flat ? "is-on" : ""}`} onClick={onFlat} aria-label={flat ? "Globe view" : "Flat map"} onPointerEnter={() => bridge.sfx("hover")}>
         <Glyph name={flat ? "globe" : "treasure-map"} size="54%" />

@@ -203,7 +203,8 @@ writeFileSync(new URL("../src/data/ambience.json", import.meta.url), JSON.string
 // ---------- icon subset: only the silhouettes we actually use ----------
 const gi = require("@iconify-json/game-icons/icons.json");
 const UI = ["unicorn", "koala", "vulture", "horse-head", "compass", "bowl-of-rice", "talk", "dice-six-faces-five", "treasure-map", "sparkles", "passport", "post-stamp", "sound-on", "sound-off", "world", "footprint",
-  "alarm-clock", "two-coins", "globe", "mountains", "sun", "falling-leaf", "musical-notes", "photo-camera", "path-distance", "magnifying-glass", "cancel", "position-marker", "pointing"];
+  "alarm-clock", "two-coins", "globe", "mountains", "sun", "falling-leaf", "musical-notes", "photo-camera", "path-distance", "magnifying-glass", "cancel", "position-marker", "pointing",
+  "bed", "party-popper", "film-strip", "castle", "greek-temple", "stack", "pin", "envelope", "play-button", "contract", "expand", "tied-scroll", "stamper", "bowl-of-rice"];
 const used = new Set(UI);
 for (const v of Object.values(out)) {
   v.beings.forEach((b) => used.add(b.icon));

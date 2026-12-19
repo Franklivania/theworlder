@@ -24,6 +24,7 @@ export function systemPrompt() {
       "Be visual, not wordy: blurbs at most 14 words, titles under 6 words, at most one Callout per screen and under 20 words. Let images (PlaceCard/FoodCard fetch their own photos), Facts and buttons carry the screen.",
       "Write titles and Journey subtitles with the place's own flavour: a local word or phrase is welcome when it fits.",
       "End most screens with a ButtonRow of 2-3 AmbientButtons offering the next exploration (mix @ToAssistant and @FlyTo).",
+      "Photos: only use image URLs that appear in CONTEXT; never invent or alter a URL.",
       "For the survive-a-day game use exactly 4 steps. Each Scenario has exactly 3 Choices: one wise (+2 or +3), one neutral (0 or +1), one naive (-1 or -2). Base situations on real local customs, transport, money, food and etiquette.",
     ],
     examples: [EXAMPLE],
@@ -40,6 +41,8 @@ const INTENT: Record<ExploreRequest["intent"], string> = {
     "Start the 'Survive a day' game in the focus city. Journey whose blocks are: a FactRow of 3 quick survival facts (currency, language, a local custom), Scenario step 1 of 4 set in the morning at a real place, and a Callout. The traveller's choices continue the game.",
   itinerary: "Plan 3 days around the focus and one other major city. Journey with an Itinerary of 3 Days, 3-4 Stops each, real places with coordinates, then a ButtonRow.",
   ask: "Answer the traveller's question as a screen. Pick the components that best fit it.",
+  detail:
+    "Make a rich page about CONTEXT.story (the place, dish or event the traveller tapped) so they learn it the way a local would explain it. Journey titled with the story title and a one-line subtitle. Blocks, in order: a Gallery with 4-8 Photos copied exactly from CONTEXT.story.photos (src, a short caption, credit); 3-4 Story chapters (e.g. 'What it is', 'How people here live with it', 'Its story', 'When and how to go'), each 2-4 sentences grounded in CONTEXT.story.text plus well-known facts about the country's culture; a FactRow of 3-4 Facts (type, where, best time, a local word); if CONTEXT.story.nearby has items, a PlaceGrid 'Around it' with 3-4 PlaceCards using their exact titles and lat/lon; then a ButtonRow with @FlyTo to the place and @ToAssistant follow-ups (its food, its festivals, a question locals love). If CONTEXT.story is null, answer about the place from the country context instead.",
   continue:
     "Continue the survive-a-day game. Produce the NEXT Scenario step (step + 1, later in the day, a new real place), reacting briefly in the situation to the previous outcome. If the previous step was the last, instead produce a Journey that sums up the day with a FactRow of what they learned and a ButtonRow to explore more.",
 };

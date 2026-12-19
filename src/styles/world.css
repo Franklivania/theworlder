@@ -212,7 +212,7 @@ button {
 .frame__ruler {
   position: absolute;
   background: color-mix(in oklab, var(--tw-paper) 86%, transparent);
-  backdrop-filter: blur(6px);
+  /* no backdrop blur: it re-blurs the live 3D canvas every frame */
   font-family: var(--font-mono);
   font-size: 0.6rem;
   color: var(--tw-ink);
@@ -367,7 +367,7 @@ button {
   color: var(--tw-ink);
   background: color-mix(in oklab, var(--tw-paper) 85%, transparent);
   border-radius: 50%;
-  backdrop-filter: blur(6px);
+  /* no backdrop blur: it re-blurs the live 3D canvas every frame */
 }
 
 .compass svg {
@@ -1095,7 +1095,7 @@ button {
   border: 1.5px solid var(--tw-ink);
   border-radius: 1.4rem;
   background: color-mix(in oklab, var(--tw-paper) 92%, transparent);
-  backdrop-filter: blur(8px);
+  /* no backdrop blur: it re-blurs the live 3D canvas every frame */
   box-shadow: 0 5px 0 var(--tw-ink);
 }
 

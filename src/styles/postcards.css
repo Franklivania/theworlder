@@ -1,0 +1,636 @@
+/* ---------- the postcard table (middle of the screen) ---------- */
+.deckwrap {
+  position: absolute;
+  z-index: 8;
+  inset: calc(var(--frame, 2.4rem) + 4.4rem) 1rem 6.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.deckwrap > * {
+  pointer-events: auto;
+}
+
+/* keep clear of the arrival postcard that sits bottom-left on wide screens */
+@media (min-width: 1100px) {
+  .deckwrap:not(.is-lite) {
+    left: 22rem;
+  }
+}
+
+.deckbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  max-width: 100%;
+  padding: 0.35rem 0.5rem 0.35rem 0.8rem;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: var(--radius-pill, 2rem);
+  background: color-mix(in oklab, var(--tw-paper) 94%, transparent);
+  /* no backdrop blur: it re-blurs the live 3D canvas every frame */
+  box-shadow: 0 4px 0 var(--tw-ink);
+  animation: pc-bar-in 420ms var(--ease-enter) both;
+}
+
+.deckbar__band {
+  position: absolute;
+  left: 1.2rem;
+  right: 1.2rem;
+  bottom: -7px;
+  height: 4px;
+  border-radius: 4px;
+  opacity: 0.9;
+}
+
+.deckbar__where {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.15rem;
+  white-space: nowrap;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deckbar__tabs,
+.deckbar__acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.deckbar__tab,
+.deckbar__btn {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  place-items: center;
+  gap: 0.25rem;
+  min-width: 2.2rem;
+  height: 2.2rem;
+  padding: 0 0.5rem;
+  border: 1.5px solid transparent;
+  border-radius: 0.8rem;
+  background: transparent;
+  color: var(--tw-ink);
+  cursor: pointer;
+  transition: background-color var(--duration-fast), translate var(--duration-fast) var(--ease-standard);
+}
+
+.deckbar__tab:hover,
+.deckbar__btn:hover {
+  background: var(--tw-glow);
+  translate: 0 -2px;
+}
+
+.deckbar__tab.is-on,
+.deckbar__btn.is-on {
+  border-color: var(--tw-ink);
+  background: var(--tw-accent);
+  color: var(--tw-paper);
+}
+
+.deckbar__btn small {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.deckbar__tip {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.4rem;
+  background: var(--tw-ink);
+  color: var(--tw-paper);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast);
+  z-index: 3;
+}
+
+.deckbar__tab:hover .deckbar__tip,
+.deckbar__tab:focus-visible .deckbar__tip {
+  opacity: 1;
+}
+
+.deckbar__note {
+  margin: 0;
+  color: var(--tw-ink);
+  opacity: 0.55;
+}
+
+.deckstage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.deckstage__inner {
+  position: relative;
+  transform-origin: 50% 0;
+  flex: none;
+  pointer-events: none;
+}
+
+.deck {
+  position: relative;
+}
+
+.deck--table {
+  position: relative;
+}
+
+/* ---------- one postcard ---------- */
+.pc {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.6rem 0.5rem;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: 0.35rem 0.9rem 0.35rem 0.9rem;
+  background: var(--tw-paper);
+  box-shadow: 0 6px 0 var(--tw-ink);
+  rotate: var(--r, 0deg);
+  pointer-events: auto;
+  animation: pc-deal 620ms var(--ease-enter) calc(var(--i, 0) * 90ms) both;
+  transition: rotate 260ms var(--ease-standard), translate 260ms var(--ease-standard), box-shadow 260ms;
+}
+
+.pc:hover {
+  rotate: 0deg;
+  translate: 0 -8px;
+  z-index: 40 !important;
+  box-shadow: 0 14px 0 var(--tw-ink);
+}
+
+.pc__tape {
+  position: absolute;
+  top: -0.7rem;
+  left: 50%;
+  width: 4.2rem;
+  height: 1.3rem;
+  translate: -50% 0;
+  rotate: -3deg;
+  background: color-mix(in oklab, var(--tw-accent-2) 60%, var(--tw-paper));
+  opacity: 0.85;
+  z-index: 2;
+}
+
+.pc__media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--tw-ink);
+  border-radius: 0.25rem 0.6rem 0.25rem 0.6rem;
+  background: color-mix(in oklab, var(--tw-land) 70%, var(--tw-paper));
+}
+
+.pc__media img,
+.pc__media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pc__play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--tw-paper);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 0 var(--tw-ink));
+}
+
+.pc__play svg {
+  width: 3.2rem;
+  height: 3.2rem;
+}
+
+.pc__art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--tw-accent);
+  background: color-mix(in oklab, var(--tw-accent) 14%, var(--tw-paper));
+}
+
+.pc__art svg {
+  position: absolute;
+  width: 56%;
+  height: 56%;
+  opacity: 0.35;
+}
+
+.pc__art b {
+  position: relative;
+  font-family: var(--tw-font-display);
+  font-size: 3.4rem;
+  font-weight: 400;
+  color: var(--tw-ink);
+}
+
+.pc__stamp {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  display: grid;
+  place-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 1.5px dashed var(--tw-ink);
+  background: var(--tw-paper);
+  rotate: 4deg;
+  z-index: 2;
+}
+
+.pc__stamp .flag {
+  width: 1.6rem;
+  height: 1.1rem;
+  display: block;
+}
+
+.pc__stamp .flag img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pc__mark {
+  position: absolute;
+  top: calc(0.6rem + 1px);
+  left: 0.9rem;
+  display: inline-flex;
+  flex-direction: column;
+  padding: 0.15rem 0.45rem;
+  border: 1.5px solid var(--tw-accent);
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--tw-paper) 90%, transparent);
+  color: var(--tw-accent);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  rotate: -3deg;
+  z-index: 2;
+}
+
+.pc__mark i {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.pc__body h4 {
+  margin: 0;
+  font-family: var(--tw-font-display);
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.pc__body p {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pc__foot {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.9rem;
+}
+
+.pc__foot .ambient-btn {
+  padding: 0.28rem 0.6rem;
+}
+
+.pc__credit {
+  margin-left: auto;
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6rem;
+  opacity: 0.55;
+}
+
+.pc__stash {
+  position: absolute;
+  top: -0.7rem;
+  right: -0.7rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: 50%;
+  background: var(--tw-paper);
+  color: var(--tw-ink);
+  cursor: pointer;
+  opacity: 0;
+  scale: 0.7;
+  transition: opacity var(--duration-fast), scale var(--duration-fast) var(--ease-enter), background-color var(--duration-fast);
+  z-index: 4;
+}
+
+.pc:hover .pc__stash,
+.pc__stash:focus-visible,
+.is-lite .pc__stash {
+  opacity: 1;
+  scale: 1;
+}
+
+.pc__stash:hover {
+  background: var(--tw-glow);
+}
+
+.pc--ghost {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 15rem;
+  height: 11rem;
+  color: var(--tw-accent);
+  opacity: 0.55;
+  animation: pc-bob 1.4s ease-in-out calc(var(--i) * 140ms) infinite alternate;
+}
+
+.deck__loading {
+  position: relative;
+  display: flex;
+  gap: 1.4rem;
+  justify-content: center;
+  padding-top: 5rem;
+}
+
+.deck__empty,
+.deck__retry {
+  display: grid;
+  place-items: center;
+  margin: 6rem auto 0;
+  width: 6rem;
+  height: 6rem;
+  color: var(--tw-accent);
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* ---------- more cities ---------- */
+.deckdrawer {
+  position: absolute;
+  top: 3.4rem;
+  right: 0;
+  width: min(17rem, 80vw);
+  max-height: min(26rem, 60vh);
+  overflow: auto;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: 0.5rem 1rem 0.5rem 1rem;
+  background: var(--tw-paper);
+  box-shadow: 0 6px 0 var(--tw-ink);
+  animation: pc-bar-in 320ms var(--ease-enter) both;
+  z-index: 50;
+}
+
+.deckdrawer ul {
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+}
+
+.deckdrawer button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--tw-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.deckdrawer button:hover {
+  background: var(--tw-glow);
+}
+
+.deckdrawer button span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deckdrawer small {
+  opacity: 0.55;
+}
+
+/* ---------- the pile ---------- */
+.pile {
+  position: absolute;
+  z-index: 9;
+  right: 1.2rem;
+  bottom: 1.2rem;
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: 0.5rem 1rem 0.5rem 1rem;
+  background: var(--tw-paper);
+  color: var(--tw-ink);
+  box-shadow: 0 5px 0 var(--tw-ink);
+  rotate: 4deg;
+  cursor: pointer;
+  transition: translate var(--duration-fast) var(--ease-standard), background-color var(--duration-fast);
+}
+
+.pile:hover {
+  translate: 0 -4px;
+  rotate: 0deg;
+  background: var(--tw-glow);
+}
+
+.pile b {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.55rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: 1rem;
+  background: var(--tw-accent);
+  color: var(--tw-paper);
+  font-size: 0.72rem;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+/* ---------- the flat map fallback ---------- */
+.world__globehost {
+  position: absolute;
+  inset: 0;
+}
+
+.flatmap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.flatmap:active {
+  cursor: grabbing;
+}
+
+/* ---------- phones: a swipeable row instead of a table ---------- */
+.deckwrap.is-lite {
+  inset: calc(var(--frame, 1.5rem) + 3.2rem) 0 5.6rem;
+  justify-content: flex-end;
+}
+
+.deckwrap.is-lite .deckbar {
+  max-width: calc(100% - 1rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.deckwrap.is-lite .deckbar__where {
+  display: none;
+}
+
+.deckwrap.is-lite .deckstage {
+  height: auto !important;
+  overflow: hidden;
+}
+
+.deckwrap.is-lite .deckstage__inner {
+  width: 100% !important;
+  height: auto !important;
+}
+
+.deck--row {
+  display: flex;
+  gap: 0.9rem;
+  padding: 1rem 1rem 1.2rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.deck--row .pc {
+  position: relative;
+  flex: none;
+  width: min(15.5rem, 72vw);
+  scroll-snap-align: center;
+  rotate: calc(var(--i) * 0.8deg - 1.5deg);
+}
+
+.is-lite .pile {
+  bottom: 5.6rem;
+  right: 0.8rem;
+}
+
+@keyframes pc-deal {
+  from {
+    opacity: 0;
+    translate: 0 -2.5rem;
+    scale: 0.82;
+    rotate: calc(var(--r, 0deg) - 14deg);
+  }
+}
+
+@keyframes pc-bar-in {
+  from {
+    opacity: 0;
+    translate: 0 -0.8rem;
+  }
+}
+
+@keyframes pc-bob {
+  to {
+    translate: 0 -0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc,
+  .deckbar,
+  .deckdrawer,
+  .pc--ghost {
+    animation: none;
+  }
+}
+
+/* ---------- tap a state hint ---------- */
+.taphint {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: 6.6rem;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.85rem;
+  border: 1.5px solid var(--tw-ink);
+  border-radius: 2rem;
+  background: var(--tw-paper);
+  box-shadow: 0 3px 0 var(--tw-ink);
+  font-size: 0.82rem;
+  pointer-events: none;
+  animation: pc-bar-in 500ms var(--ease-enter) 1.2s both, pc-bob 1.6s ease-in-out 2s infinite alternate;
+}
+
+.deck__empty p {
+  margin: 0.4rem 0 0;
+  max-width: 16rem;
+  text-align: center;
+  color: var(--tw-ink);
+  font-size: 0.85rem;
+  background: var(--tw-paper);
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.6rem;
+  border: 1.5px solid var(--tw-ink);
+}
+
+.deck__empty {
+  width: auto;
+  height: auto;
+}
+
+.deckdrawer__states {
+  border-bottom: 1.5px dashed color-mix(in oklab, var(--tw-ink) 40%, transparent);
+}
+
+.pc__media.is-link {
+  cursor: zoom-in;
+}

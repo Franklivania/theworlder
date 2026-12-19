@@ -1,137 +1,117 @@
-// Full-screen burn-fade: the outgoing ambience is painted as a paper sheet that burns away
-// from the click point in blotches, leaving an ember edge, to reveal the new country beneath.
+// Full-screen burn-fade: the outgoing ambience is painted as a paper sheet that burns away from the
+// click point in blotches, leaving an ember edge, to reveal the new country beneath.
+//
+// This runs on a plain 2D canvas at a low internal resolution (the soft edge does not need more) so
+// it never opens a second WebGL context. On some Windows drivers one extra context is enough to
+// reset the browser's graphics process, so the planet keeps the only one.
 
-const VERT = `#version 300 es
-in vec2 p;
-out vec2 vUv;
-void main() { vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
-
-const FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 o;
-uniform float uT;          // 0 -> 1 progress
-uniform vec2 uOrigin;      // uv of the burn origin
-uniform vec2 uAspect;
-uniform vec3 uOld;         // outgoing paper
-uniform vec3 uOldInk;
-uniform vec3 uEmber;       // incoming glow
-uniform vec3 uChar;
-uniform float uSeed;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.07; a *= 0.5; } return s; }
-
-void main() {
-  vec2 q = (vUv - uOrigin) * uAspect;
-  float d = length(q);
-  // blotchy front: distance warped by large + small noise, plus a few independent blotches
-  float n = fbm(vUv * 3.2) * 0.55 + fbm(vUv * 11.0) * 0.18;
-  float blot = smoothstep(0.62, 0.8, fbm(vUv * 2.1 + 7.3)) * 0.35;
-  float front = uT * 2.45 - 0.08 - (d + n - blot);
-  float burnt = smoothstep(0.0, 0.015, front);
-  float ember = smoothstep(-0.005, 0.02, front) - smoothstep(0.02, 0.09, front);
-  float charred = smoothstep(-0.09, 0.0, front) * (1.0 - burnt);
-  // the sheet: old paper with a faint ink wash and fibres
-  vec3 sheet = mix(uOld, uOldInk, fbm(vUv * 40.0) * 0.06);
-  sheet = mix(sheet, uChar, charred * 0.85);
-  vec3 col = mix(sheet, uEmber, ember);
-  float alpha = max(1.0 - burnt, ember * 0.9);
-  o = vec4(col, alpha);
-}`;
+const W = 288;
+const H = 162;
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace("#", ""), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function makeNoise(seed: number) {
+  const hash = (x: number, y: number) => {
+    const s = Math.sin(x * 127.1 + y * 311.7 + seed) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const noise = (x: number, y: number) => {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+  return (x: number, y: number, oct: number) => {
+    let s = 0, a = 0.5;
+    for (let i = 0; i < oct; i++) {
+      s += a * noise(x, y);
+      x *= 2.07;
+      y *= 2.07;
+      a *= 0.5;
+    }
+    return s;
+  };
 }
 
 export class BurnOverlay {
-  private gl: WebGL2RenderingContext | null;
-  private prog: WebGLProgram | null = null;
-  private loc: Record<string, WebGLUniformLocation | null> = {};
+  private ctx: CanvasRenderingContext2D | null;
   private raf = 0;
+  private image: ImageData | null = null;
+  private field = new Float32Array(W * H);
+  private fibre = new Float32Array(W * H);
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.gl = null;
-  }
-
-  /** The context is created on the first burn, not at load, and released on dispose. */
-  private ensure(): boolean {
-    if (this.gl && !this.gl.isContextLost()) return !!this.prog;
-    this.gl = this.canvas.getContext("webgl2", { premultipliedAlpha: false, alpha: true, powerPreference: "low-power" });
-    if (!this.gl) return false;
-    const gl = this.gl;
-    const sh = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(s));
-      return s;
-    };
-    const prog = gl.createProgram()!;
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(prog);
-    this.prog = prog;
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const a = gl.getAttribLocation(prog, "p");
-    gl.enableVertexAttribArray(a);
-    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    for (const u of ["uT", "uOrigin", "uAspect", "uOld", "uOldInk", "uEmber", "uChar", "uSeed"]) this.loc[u] = gl.getUniformLocation(prog, u);
-    return gl.getProgramParameter(prog, gl.LINK_STATUS) === true;
+    canvas.width = W;
+    canvas.height = H;
+    this.ctx = canvas.getContext("2d", { alpha: true });
+    canvas.style.imageRendering = "auto";
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
-    try {
-      this.gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    } catch {}
-    this.gl = null;
-    this.prog = null;
+    this.canvas.style.opacity = "0";
+    this.ctx = null;
+    this.image = null;
   }
 
   /** Burns away a sheet of `from` colours, origin in screen pixels. */
   play(from: { paper: string; ink: string }, ember: string, origin: { x: number; y: number }, duration = 1500): Promise<void> {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
-    let ok = false;
-    try {
-      ok = this.ensure();
-    } catch {
-      ok = false;
-    }
-    const gl = this.gl;
-    if (!ok || !gl || !this.prog) return Promise.resolve();
+    const ctx = this.ctx;
+    if (!ctx || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
     cancelAnimationFrame(this.raf);
-    const dpr = Math.min(window.devicePixelRatio, 1); // a soft burn edge does not need retina pixels
-    const w = window.innerWidth, h = window.innerHeight;
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(this.prog);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform2f(this.loc.uOrigin, origin.x / w, 1 - origin.y / h);
-    gl.uniform2f(this.loc.uAspect, w / Math.max(w, h), h / Math.max(w, h));
-    gl.uniform3fv(this.loc.uOld, hexToRgb(from.paper));
-    gl.uniform3fv(this.loc.uOldInk, hexToRgb(from.ink));
-    gl.uniform3fv(this.loc.uEmber, hexToRgb(ember));
-    gl.uniform3fv(this.loc.uChar, [0.12, 0.07, 0.04]);
-    gl.uniform1f(this.loc.uSeed, Math.random() * 100);
+
+    const fbm = makeNoise(Math.random() * 100);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const ox = origin.x / vw, oy = origin.y / vh; // y down here
+    const ax = vw / Math.max(vw, vh), ay = vh / Math.max(vw, vh);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const u = x / W, v = y / H;
+        const d = Math.hypot((u - ox) * ax, (v - oy) * ay);
+        const n = fbm(u * 3.2, v * 3.2, 4) * 0.55 + fbm(u * 11, v * 11, 2) * 0.18;
+        const blot = smooth(0.62, 0.8, fbm(u * 2.1 + 7.3, v * 2.1, 3)) * 0.35;
+        const i = y * W + x;
+        this.field[i] = d + n - blot;
+        this.fibre[i] = fbm(u * 40, v * 40, 2) * 0.06;
+      }
+    }
+
+    const paper = hexToRgb(from.paper), ink = hexToRgb(from.ink), glow = hexToRgb(ember);
+    const char = [31, 18, 10];
+    this.image = ctx.createImageData(W, H);
+    const data = this.image.data;
     this.canvas.style.opacity = "1";
     const start = performance.now();
+
     return new Promise((resolve) => {
       const frame = () => {
         const t = Math.min(1, (performance.now() - start) / duration);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.uniform1f(this.loc.uT, t);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const k = t * 2.45 - 0.08;
+        for (let i = 0; i < W * H; i++) {
+          const front = k - this.field[i];
+          const burnt = smooth(0, 0.015, front);
+          const emberA = smooth(-0.005, 0.02, front) - smooth(0.02, 0.09, front);
+          const charred = smooth(-0.09, 0, front) * (1 - burnt);
+          const f = this.fibre[i];
+          const o = i * 4;
+          for (let c = 0; c < 3; c++) {
+            let col = paper[c] + (ink[c] - paper[c]) * f;
+            col = col + (char[c] - col) * charred * 0.85;
+            col = col + (glow[c] - col) * emberA;
+            data[o + c] = col;
+          }
+          data[o + 3] = Math.max(1 - burnt, emberA * 0.9) * 255;
+        }
+        ctx.putImageData(this.image!, 0, 0);
         if (t < 1) this.raf = requestAnimationFrame(frame);
         else {
           this.canvas.style.opacity = "0";

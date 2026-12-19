@@ -19,7 +19,7 @@ export interface CountryLite {
 const timeIn = (tz?: string) => {
   if (!tz) return "";
   try {
-    return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date());
+    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(new Date()).replace(/\u202f/g, " ");
   } catch {
     return "";
   }
@@ -57,6 +57,7 @@ export function Arrival({ theme, country, city }: { theme: Theme; country: Count
 
   const native = theme.endonym && theme.endonym !== country.name ? theme.endonym : null;
   const words = (native ?? country.name).split(" ");
+  const joined = !native ? false : !/^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{P}\p{N}\s]+$/u.test(native);
   const scriptStyle = { fontFamily: fontStack(theme.scriptFont ?? theme.displayFont) };
   const displayStyle = { fontFamily: fontStack(theme.displayFont) };
 
@@ -67,11 +68,16 @@ export function Arrival({ theme, country, city }: { theme: Theme; country: Count
         <h1 className="arrival__native" style={scriptStyle} lang={theme.script === "latn" ? undefined : "und"}>
           {words.map((w, wi) => (
             <span className="arrival__word" key={wi}>
-              {[...w].map((c, i) => (
-                <span key={i} style={{ "--i": wi * 4 + i } as React.CSSProperties}>
-                  {c}
-                </span>
-              ))}
+              {joined ? (
+                // Arabic, Indic, Thai… letters change shape by their neighbours: never split them apart
+                <span style={{ "--i": wi * 4 } as React.CSSProperties}>{w}</span>
+              ) : (
+                [...w].map((c, i) => (
+                  <span key={i} style={{ "--i": wi * 4 + i } as React.CSSProperties}>
+                    {c}
+                  </span>
+                ))
+              )}
             </span>
           ))}
         </h1>

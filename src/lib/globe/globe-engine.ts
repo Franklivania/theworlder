@@ -111,9 +111,11 @@ export class GlobeEngine {
   private topo: Topology | null = null;
   private borderLines: THREE.LineSegments | null = null;
   private selLines: THREE.LineSegments | null = null;
+  private regionLines: THREE.LineSegments | null = null;
 
   private lost = false;
   private idle = 0; // frames since anything changed
+  private spinTick = 0;
   private dpr = 1;
   private maxDpr = 1;
   private slowFrames = 0;
@@ -122,8 +124,17 @@ export class GlobeEngine {
   constructor(private canvas: HTMLCanvasElement, private cb: GlobeCallbacks = {}, opts: { lite?: boolean } = {}) {
     this.lite = !!opts.lite;
     // failIfMajorPerformanceCaveat stays false: a slow GPU still beats no planet
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.lite, alpha: true, powerPreference: "default" });
-    this.maxDpr = Math.min(window.devicePixelRatio, this.lite ? 1.25 : 1.75);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "default" });
+    // integrated and software GPUs get a lighter mesh and a lower pixel ratio: one hiccup there can
+    // take the whole browser's graphics process down, so we stay well inside their budget.
+    let gpu = "";
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "");
+    } catch {}
+    const weak = /Intel|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Microsoft Basic|Software/i.test(gpu);
+    this.maxDpr = Math.min(window.devicePixelRatio, this.lite || weak ? 1.25 : 1.5);
     this.dpr = this.maxDpr;
     this.renderer.setPixelRatio(this.dpr);
     canvas.addEventListener("webglcontextlost", this.onLost);
@@ -134,11 +145,11 @@ export class GlobeEngine {
     const loader = new THREE.TextureLoader();
     const terrain = loader.load("/textures/terrain.png");
     terrain.wrapS = THREE.RepeatWrapping;
-    terrain.anisotropy = 8;
+    terrain.anisotropy = weak ? 2 : 8;
     terrain.colorSpace = THREE.NoColorSpace;
     const borders = loader.load("/textures/borders.png");
     borders.wrapS = THREE.RepeatWrapping;
-    borders.anisotropy = 8;
+    borders.anisotropy = weak ? 2 : 8;
     const ids = loader.load("/textures/ids.png", (tex) => this.readIds(tex.image as HTMLImageElement));
     ids.wrapS = THREE.RepeatWrapping;
     ids.magFilter = THREE.NearestFilter;
@@ -171,7 +182,8 @@ export class GlobeEngine {
       uDetail: { value: 0 },
       uReveal: { value: 0 },
     };
-    const geo = this.lite ? new THREE.PlaneGeometry(1, 1, 512, 256) : new THREE.PlaneGeometry(1, 1, 1024, 512);
+    // the shading detail comes from the textures; the mesh only carries the relief, so it can stay modest
+    const geo = this.lite || weak ? new THREE.PlaneGeometry(1, 1, 512, 256) : new THREE.PlaneGeometry(1, 1, 768, 384);
     geo.translate(0.5, 0.5, 0); // uv == position, centred at 0.5
     const mat = new THREE.ShaderMaterial({ vertexShader: surfaceVertex, fragmentShader: surfaceFragment, uniforms: this.uniforms });
     mat.extensions = { clipCullDistance: false, multiDraw: false };
@@ -319,8 +331,9 @@ export class GlobeEngine {
       (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
     });
     for (const k of ["uTerrain", "uBorders", "uIds"]) (this.uniforms[k].value as THREE.Texture)?.dispose();
+    // no forceContextLoss(): on some Windows drivers a lost context restarts the browser's whole GPU
+    // process. The canvas is discarded by its owner and a fresh one is used for the next engine.
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
   }
 
   // ---------- line geometry ----------
@@ -396,6 +409,23 @@ export class GlobeEngine {
     this.selLines.renderOrder = 2;
     (this.selLines.material as THREE.ShaderMaterial).depthFunc = THREE.LessEqualDepth;
     this.scene.add(this.selLines);
+  }
+
+  /** Inner borders of the selected country's states / provinces (lon, lat polylines), or null. */
+  setRegionLines(lines: number[][][] | null) {
+    if (this.regionLines) {
+      this.scene.remove(this.regionLines);
+      this.regionLines.geometry.dispose();
+      (this.regionLines.material as THREE.Material).dispose();
+      this.regionLines = null;
+    }
+    if (lines?.length) {
+      this.regionLines = new THREE.LineSegments(this.segmentsGeometry(lines), this.lineMaterial(this.uniforms.uInk, 0.38, 0.0005));
+      this.regionLines.frustumCulled = false;
+      this.regionLines.renderOrder = 1;
+      this.scene.add(this.regionLines);
+    }
+    this.wake();
   }
 
   // ---------- internals ----------
@@ -729,12 +759,16 @@ export class GlobeEngine {
     this.halo.scale.setScalar(Math.max(1, this.haloUniforms.uRs.value as number) * 0.9);
 
     // only draw when something is moving; when still, refresh a few times a second for the sea ripple
-    const busy =
-      !!this.fly || this.pointer.down || this.autoSpin || Math.abs(this.vel.lon) + Math.abs(this.vel.lat) > 1e-6 ||
+    const active =
+      !!this.fly || this.pointer.down || Math.abs(this.vel.lon) + Math.abs(this.vel.lat) > 1e-6 ||
       Math.abs(this.morphTarget - this.morph) > 1e-3 || this.palette.t < 1 || this.selectT < 1 || this.reveal < 1;
+    const busy = active || this.autoSpin;
     if (busy) this.idle = 0;
     else this.idle++;
-    const draw = this.idle < 3 || this.idle % 12 === 0;
+    // the slow idle spin only needs ~30 frames a second; interaction and flights get every frame
+    this.spinTick = (this.spinTick + 1) % 2;
+    // when nothing moves the GPU gets no work at all (the sea ripple waits for the next touch)
+    const draw = active ? true : this.autoSpin ? this.spinTick === 0 : this.idle < 3;
     if (!draw) return;
     this.renderer.render(this.scene, this.camera);
     if (busy && DEBUG_STEP == null) this.adapt(rawDt);

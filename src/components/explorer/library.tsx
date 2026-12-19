@@ -8,6 +8,12 @@ import { Glyph } from "../glyph";
 // Data-fetching helpers: components fetch their own facts (images, weather) so the
 // model never has to invent them.
 // ---------------------------------------------------------------------------
+const to12h = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (Number.isNaN(h)) return hhmm;
+  return `${h % 12 || 12}:${String(m ?? 0).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
 const wikiCache = new Map<string, Promise<{ img?: string; extract?: string; url?: string } | null>>();
 function useWiki(title?: string) {
   const [data, setData] = useState<{ img?: string; extract?: string; url?: string } | null>(null);
@@ -36,7 +42,7 @@ function Ornament() {
 }
 
 function FlyButton({ lat, lon, label = "Go" }: { lat?: number; lon?: number; label?: string }) {
-  if (lat == null || lon == null) return null;
+  if (lat == null || lon == null || (lat === 0 && lon === 0)) return null;
   return (
     <button
       className="ambient-btn ambient-btn--ghost"
@@ -63,6 +69,22 @@ const FlyTo = defineAction({
 
 // ---------------------------------------------------------------------------
 // Leaf components
+function StoryButton({ title, lat, lon, kind }: { title: string; lat?: number; lon?: number; kind?: string }) {
+  return (
+    <button
+      className="ambient-btn"
+      onClick={() => {
+        bridge.sfx("open");
+        bridge.openDetail({ title, lat, lon, kind });
+      }}
+      onPointerEnter={() => bridge.sfx("hover")}
+    >
+      <Glyph name="tied-scroll" size="0.95rem" />
+      Story
+    </button>
+  );
+}
+
 // ---------------------------------------------------------------------------
 const AmbientButton = defineComponent({
   name: "AmbientButton",
@@ -142,7 +164,14 @@ const PlaceCard = defineComponent({
     const w = useWiki(props.wiki ?? props.name);
     return (
       <article className="place" onPointerEnter={() => bridge.sfx("hover")}>
-        <div className="place__img" style={w?.img ? { backgroundImage: `url(${w.img})` } : undefined}>
+        <div
+          className="place__img is-link"
+          role="button"
+          tabIndex={0}
+          aria-label={`The story of ${props.name}`}
+          onClick={() => bridge.openDetail({ title: props.wiki ?? props.name, lat: props.lat, lon: props.lon, kind: props.kind })}
+          style={w?.img ? { backgroundImage: `url(${w.img})` } : undefined}
+        >
           {!w?.img && <span className="place__img-fallback">{props.name.slice(0, 1)}</span>}
           <span className="place__kind">{props.kind}</span>
         </div>
@@ -150,12 +179,8 @@ const PlaceCard = defineComponent({
           <h4>{props.name}</h4>
           <p>{props.blurb}</p>
           <div className="place__actions">
+            <StoryButton title={props.wiki ?? props.name} lat={props.lat} lon={props.lon} kind={props.kind} />
             <FlyButton lat={props.lat} lon={props.lon} />
-            {w?.url && (
-              <a className="ambient-btn ambient-btn--ghost" href={w.url} target="_blank" rel="noreferrer">
-                Wiki
-              </a>
-            )}
           </div>
         </div>
       </article>
@@ -176,6 +201,9 @@ const FoodCard = defineComponent({
           <h4>{props.name}</h4>
           <p>{props.description}</p>
           {props.where && <p className="muted">Find it: {props.where}</p>}
+          <div className="place__actions">
+            <StoryButton title={props.wiki ?? props.name} kind="Dish" />
+          </div>
           {props.tags && (
             <div className="tags">
               {props.tags.map((t) => (
@@ -371,7 +399,7 @@ const Weather = defineComponent({
         <span className="weather__temp">{w ? `${Math.round(w.t)}°C` : "—"}</span>
         <span className="muted">
           {sky}
-          {w ? ` · wind ${Math.round(w.wind)} km/h · local ${w.time.slice(11)}` : ""}
+          {w ? ` · wind ${Math.round(w.wind)} km/h · local ${to12h(w.time.slice(11))}` : ""}
         </span>
       </div>
     );
@@ -431,7 +459,53 @@ const Itinerary = defineComponent({
   ),
 });
 
-const Block = z.union([PlaceGrid.ref, FoodList.ref, Phrasebook.ref, Itinerary.ref, Scenario.ref, FactRow.ref, Callout.ref, Weather.ref, ButtonRow.ref, PlaceCard.ref]);
+const Photo = defineComponent({
+  name: "Photo",
+  description: "One real photograph. src must be an https URL copied exactly from CONTEXT.story.photos; never invent one.",
+  props: z.object({ src: z.string(), caption: z.string().optional(), credit: z.string().optional() }),
+  component: ({ props }) => {
+    const [bad, setBad] = useState(false);
+    if (bad || !/^https:\/\//.test(props.src)) return null;
+    return (
+      <figure className="photo">
+        <img src={props.src} alt={props.caption ?? ""} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} />
+        {(props.caption || props.credit) && (
+          <figcaption>
+            {props.caption}
+            {props.credit && <small> · {props.credit}</small>}
+          </figcaption>
+        )}
+      </figure>
+    );
+  },
+});
+
+const Gallery = defineComponent({
+  name: "Gallery",
+  description: "A photo collage of 3-9 real Photos of one place, dish or event. The first photo is shown large.",
+  props: z.object({ photos: z.array(Photo.ref) }),
+  component: ({ props, renderNode }) => <section className="gallery">{renderNode(props.photos)}</section>,
+});
+
+const Story = defineComponent({
+  name: "Story",
+  description:
+    "A short illustrated chapter about a place: a heading (e.g. 'What it is', 'How locals use it', 'Its history', 'When to go') and 2-5 sentences of vivid, factual prose grounded in CONTEXT.story.text.",
+  props: z.object({ heading: z.string(), text: z.string() }),
+  component: ({ props }) => (
+    <section className="story">
+      <h3 className="block__title">{props.heading}</h3>
+      {props.text
+        .split(/\n+/)
+        .filter(Boolean)
+        .map((t, i) => (
+          <p key={i}>{t}</p>
+        ))}
+    </section>
+  ),
+});
+
+const Block = z.union([Gallery.ref, Story.ref, PlaceGrid.ref, FoodList.ref, Phrasebook.ref, Itinerary.ref, Scenario.ref, FactRow.ref, Callout.ref, Weather.ref, ButtonRow.ref, PlaceCard.ref]);
 
 const Journey = defineComponent({
   name: "Journey",
@@ -449,7 +523,7 @@ const Journey = defineComponent({
 });
 
 export const library = createLibrary({
-  components: [Journey, PlaceGrid, PlaceCard, FoodList, FoodCard, Phrasebook, Phrase, Itinerary, Day, Stop, Scenario, Choice, FactRow, Fact, Callout, Weather, ButtonRow, AmbientButton],
+  components: [Journey, Gallery, Photo, Story, PlaceGrid, PlaceCard, FoodList, FoodCard, Phrasebook, Phrase, Itinerary, Day, Stop, Scenario, Choice, FactRow, Fact, Callout, Weather, ButtonRow, AmbientButton],
   actions: [FlyTo],
   root: "Journey",
 });

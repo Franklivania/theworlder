@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { library } from "./library";
-import { bridge } from "../../lib/bridge";
+import { bridge, type DetailPlace } from "../../lib/bridge";
 import { Glyph, Flag } from "../glyph";
 import { Safe } from "../safe";
 import { INTENTS, type Intent } from "../dock";
 import type { Theme } from "../../lib/themes/themes";
 import { fontStack } from "../../lib/themes/themes";
 
-type ServerIntent = Intent | "continue";
+type ServerIntent = Intent | "continue" | "detail";
 type Msg = { role: "user" | "assistant"; content: string };
-export type ExploreRequest = { intent: Intent; question?: string; nonce: number };
+export type ExploreRequest = { intent: Intent | "detail"; question?: string; place?: DetailPlace; nonce: number };
 
 const clean = (s: string) => s.replace(/^```[a-z]*\n?/i, "").replace(/```\s*$/i, "");
 
@@ -25,13 +25,13 @@ export function Explorer({ cca2, city, request, theme, onClose }: {
   const [response, setResponse] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [question, setQuestion] = useState("");
-  const [intent, setIntent] = useState<Intent>(request.intent);
+  const [intent, setIntent] = useState<Intent | "detail">(request.intent);
   const history = useRef<Msg[]>([]);
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   const run = useCallback(
-    async (kind: ServerIntent, q?: string) => {
+    async (kind: ServerIntent, q?: string, place?: DetailPlace) => {
       abort.current?.abort();
       const ctl = new AbortController();
       abort.current = ctl;
@@ -43,7 +43,7 @@ export function Explorer({ cca2, city, request, theme, onClose }: {
         const r = await fetch("/api/explore", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cca2, intent: kind, city: city ?? undefined, question: q, history: history.current }),
+          body: JSON.stringify({ cca2, intent: kind, city: city ?? undefined, question: q, place, history: history.current }),
           signal: ctl.signal,
         });
         if (!r.ok || !r.body) throw new Error(`explore ${r.status}`);
@@ -56,7 +56,7 @@ export function Explorer({ cca2, city, request, theme, onClose }: {
           acc += dec.decode(value, { stream: true });
           setResponse(clean(acc));
         }
-        history.current = [...history.current, { role: "user" as const, content: q ?? kind }, { role: "assistant" as const, content: clean(acc) }].slice(-6);
+        history.current = [...history.current, { role: "user" as const, content: q ?? (place ? `Tell me the story of ${place.title}` : kind) }, { role: "assistant" as const, content: clean(acc) }].slice(-6);
       } catch (e) {
         if ((e as Error).name !== "AbortError") setResponse(`root = Journey("The map is quiet", "Try again in a moment", [])`);
       } finally {
@@ -72,7 +72,7 @@ export function Explorer({ cca2, city, request, theme, onClose }: {
       setResponse("");
       return;
     }
-    run(request.intent, request.question);
+    run(request.intent, request.question, request.place);
     return () => abort.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request.nonce, cca2, city?.name]);
@@ -93,7 +93,7 @@ export function Explorer({ cca2, city, request, theme, onClose }: {
     [run],
   );
 
-  const meta = INTENTS.find((i) => i.key === intent) ?? INTENTS[0];
+  const meta = intent === "detail" ? { key: "detail", icon: "tied-scroll", label: "Story" } : (INTENTS.find((i) => i.key === intent) ?? INTENTS[0]);
   const stripes = theme.palette.flag ?? [theme.palette.accent, theme.palette.accent2];
 
   return (

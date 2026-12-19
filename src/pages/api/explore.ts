@@ -2,10 +2,9 @@ import type { APIRoute } from "astro";
 import { gatherContext, type ExploreRequest } from "../../lib/server/context";
 import { systemPrompt, userPrompt } from "../../lib/server/prompt";
 import { fallbackProgram } from "../../lib/server/fallback";
+import { llmConfig } from "../../lib/server/env";
 
 export const prerender = false;
-
-const env = (k: string) => (import.meta.env[k] as string | undefined) ?? process.env[k];
 
 // Streams OpenUI Lang as plain text. Any OpenAI-compatible endpoint works
 // (Groq by default; OpenUI Gateway, OpenAI, OpenRouter, a local server...).
@@ -24,9 +23,7 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(String(e), { status: 400 });
   }
 
-  const key = env("LLM_API_KEY");
-  const base = env("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1";
-  const model = env("LLM_MODEL") ?? "openai/gpt-oss-120b";
+  const { key, base, model } = llmConfig();
   const enc = new TextEncoder();
 
   const streamText = (text: string) =>
@@ -41,7 +38,8 @@ export const POST: APIRoute = async ({ request }) => {
       },
     });
 
-  if (!key) return new Response(streamText(fallbackProgram(req, ctx)), { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Theworlder-Mode": "offline" } });
+  const head = (mode: string, reason = "") => ({ "Content-Type": "text/plain; charset=utf-8", "X-Theworlder-Mode": mode, ...(reason ? { "X-Theworlder-Reason": reason.replace(/[^\x20-\x7e]/g, " ").slice(0, 160) } : {}) });
+  if (!key) return new Response(streamText(await fallbackProgram(req, ctx)), { headers: head("offline", "LLM_API_KEY not found by the server") });
 
   const messages = [
     { role: "system", content: systemPrompt() },
@@ -64,8 +62,8 @@ export const POST: APIRoute = async ({ request }) => {
 
   if (!upstream || !upstream.ok || !upstream.body) {
     const detail = upstream ? await upstream.text().catch(() => "") : "network";
-    console.warn("[explore] LLM failed, using fallback:", detail.slice(0, 300));
-    return new Response(streamText(fallbackProgram(req, ctx)), { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Theworlder-Mode": "fallback" } });
+    console.warn("[explore] LLM failed, using fallback:", upstream?.status, detail.slice(0, 300));
+    return new Response(streamText(await fallbackProgram(req, ctx)), { headers: head("fallback", `${upstream?.status ?? "network"} ${detail}`) });
   }
 
   const reader = upstream.body.getReader();
@@ -93,5 +91,5 @@ export const POST: APIRoute = async ({ request }) => {
       c.close();
     },
   });
-  return new Response(out, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Theworlder-Mode": "live" } });
+  return new Response(out, { headers: head("live") });
 };
