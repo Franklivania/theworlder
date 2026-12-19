@@ -1,0 +1,24 @@
+---
+import "@fontsource/cormorant-garamond/600-italic.css";
+import "@fontsource/fraunces/600.css";
+import "@fontsource-variable/inter-tight";
+import "@fontsource/jetbrains-mono/400.css";
+import "../styles/global.css";
+import "../styles/world.css";
+import "../styles/explorer.css";
+import World from "../components/world.tsx";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="theworlder — an interactive 3D planet that changes its colour, music and stories for every country. Built with OpenUI." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>theworlder · an atlas that listens</title>
+  </head>
+  <body data-ornament="dust">
+    <World client:only="react" />
+  </body>
+</html>
