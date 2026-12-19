@@ -47,7 +47,15 @@ const INTENT: Record<ExploreRequest["intent"], string> = {
     "Continue the survive-a-day game. Produce the NEXT Scenario step (step + 1, later in the day, a new real place), reacting briefly in the situation to the previous outcome. If the previous step was the last, instead produce a Journey that sums up the day with a FactRow of what they learned and a ButtonRow to explore more.",
 };
 
+/** Trims long lists and strings so a request stays a few thousand tokens (Groq limits tokens per minute). */
+function compact(v: unknown, depth = 0): unknown {
+  if (typeof v === "string") return v.length > 420 && depth > 0 ? v.slice(0, 420) + "…" : v;
+  if (Array.isArray(v)) return v.slice(0, depth > 1 ? 6 : 10).map((x) => compact(x, depth + 1));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== "").map(([k, x]) => [k, k === "text" ? x : compact(x, depth + 1)]));
+  return v;
+}
+
 export function userPrompt(req: ExploreRequest, ctx: unknown) {
   const ask = req.intent === "ask" || req.intent === "continue" ? `\nTRAVELLER SAYS: ${req.question ?? ""}` : "";
-  return `CONTEXT (real data, use it):\n${JSON.stringify(ctx)}\n\nTASK: ${INTENT[req.intent]}${ask}`;
+  return `CONTEXT (real data, use it):\n${JSON.stringify(compact(ctx))}\n\nTASK: ${INTENT[req.intent]}${ask}\nWrite every title and sentence in English; a local word or greeting may appear with its meaning.`;
 }

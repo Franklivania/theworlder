@@ -18,9 +18,20 @@ export interface Card {
   credit?: string;
 }
 
-const UA = { "User-Agent": "theworlder/0.2 (OpenUI buildathon app; contact via repo)", "Api-User-Agent": "theworlder/0.2" };
+const UA = { "User-Agent": "theworlder/0.3 (https://theworlder.grabby.lol; https://github.com/Franklivania) OpenUI-buildathon", "Api-User-Agent": "theworlder/0.3 (https://theworlder.grabby.lol)" };
 const cache = new Map<string, { t: number; v: unknown }>();
 const TTL = 1000 * 60 * 60;
+
+/** The last few failed source requests, for /api/health?probe=1. */
+export const sourceFailures: { at: string; host: string; what: string }[] = [];
+function failLog(url: string, what: string) {
+  let host = url;
+  try {
+    host = new URL(url).host + new URL(url).search.slice(0, 60);
+  } catch {}
+  sourceFailures.unshift({ at: new Date().toISOString(), host, what });
+  sourceFailures.length = Math.min(sourceFailures.length, 15);
+}
 
 export async function getJson<T = any>(url: string, ms = 6000, init?: RequestInit): Promise<T | null> {
   const hit = cache.get(url + (init?.body ?? ""));
@@ -29,12 +40,16 @@ export async function getJson<T = any>(url: string, ms = 6000, init?: RequestIni
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { ...init, headers: { ...UA, ...(init?.headers ?? {}) }, signal: ctl.signal });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      failLog(url, `${r.status} ${(await r.text().catch(() => "")).slice(0, 120)}`);
+      return null;
+    }
     const v = (await r.json()) as T;
     cache.set(url + (init?.body ?? ""), { t: Date.now(), v });
     if (cache.size > 400) cache.delete(cache.keys().next().value as string);
     return v;
-  } catch {
+  } catch (e) {
+    failLog(url, String(e).slice(0, 120));
     return null;
   } finally {
     clearTimeout(timer);
@@ -155,7 +170,7 @@ export async function eventCards(cc: string, country: string, place: string, at:
   const uniqueHol = hol.filter((h) => (seen.has(h.name) ? false : (seen.add(h.name), true))).slice(0, 5);
   const holCards = await Promise.all(
     uniqueHol.map(async (h): Promise<Card> => {
-      const found = (await wikiFind(`${h.name} ${country}`, 2, "event"))[0];
+      const found = (await Promise.race([wikiFind(`${h.name} ${country}`, 2, "event"), new Promise<Card[]>((ok) => setTimeout(() => ok([]), 2500))]))[0];
       return {
         id: cardId("event", h.name),
         kind: "event",
@@ -177,12 +192,14 @@ export async function eventCards(cc: string, country: string, place: string, at:
 
 /** Dishes the country is known for: Wikidata first (with photos), Wikipedia search to fill gaps. */
 export async function foodCards(country: string, at: { lat: number; lon: number }): Promise<Card[]> {
+  // the Wikipedia search runs alongside Wikidata, so a slow Wikidata never leaves the plate empty
+  const search = wikiFind(`traditional dish of ${country} cuisine`, 10, "food");
   const base = await getJson<any>(`${WIKI}?action=query&format=json&origin=*&titles=${encodeURIComponent(country)}&redirects=1&prop=pageprops&ppprop=wikibase_item`);
   const qid = Object.values<any>(base?.query?.pages ?? {})[0]?.pageprops?.wikibase_item as string | undefined;
   let rows: Card[] = [];
   if (qid && /^Q\d+$/.test(qid)) {
     const sparql = `SELECT ?item ?itemLabel ?itemDescription ?img ?article WHERE { ?item wdt:P495 wd:${qid}. ?item wdt:P31 ?c. ?c wdt:P279* wd:Q746549. OPTIONAL{?item wdt:P18 ?img} OPTIONAL{?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>} SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 60`;
-    const j = await getJson<any>(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, 8000, { headers: { Accept: "application/sparql-results+json" } });
+    const j = await getJson<any>(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, 3800, { headers: { Accept: "application/sparql-results+json" } });
     const seen = new Set<string>();
     for (const b of j?.results?.bindings ?? []) {
       const label: string = b.itemLabel?.value;
@@ -194,7 +211,7 @@ export async function foodCards(country: string, at: { lat: number; lon: number 
     rows.sort((a, b) => Number(!!b.img) - Number(!!a.img));
   }
   if (rows.filter((r) => r.img).length < 6) {
-    const more = await wikiFind(`traditional dish of ${country} cuisine`, 10, "food");
+    const more = await search;
     rows = dedupe([...rows, ...more.map((m) => ({ ...m, lat: at.lat, lon: at.lon, tag: "Dish" }))]);
   }
   return rows.slice(0, 14);
@@ -203,7 +220,7 @@ export async function foodCards(country: string, at: { lat: number; lon: number 
 /** Places to stay near a point (OpenStreetMap). Names only, no photos: the client paints the card art. */
 export async function stayCards(lat: number, lon: number): Promise<Card[]> {
   const q = `[out:json][timeout:10];(node["tourism"~"^(hotel|guest_house|hostel|resort)$"]["name"](around:9000,${lat},${lon});way["tourism"~"^(hotel|guest_house|hostel|resort)$"]["name"](around:9000,${lat},${lon}););out center 60;`;
-  const j = await getJson<any>("https://overpass-api.de/api/interpreter", 9000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+  const j = await getJson<any>("https://overpass-api.de/api/interpreter", 4000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
   const els: any[] = j?.elements ?? [];
   const score = (t: any) => (t.stars ? Number(t.stars) || 0 : 0) * 2 + (t.website ? 2 : 0) + (t.wikidata ? 3 : 0) + (t.phone ? 1 : 0);
   return els

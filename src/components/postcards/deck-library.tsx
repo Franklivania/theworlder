@@ -82,6 +82,29 @@ function Media({ p }: { p: PostcardProps }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => setBad(false), [img, video]);
 
+  const yt = video?.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([\w-]{6,})/)?.[1];
+  if (yt) {
+    return (
+      <div className="pc__media pc__media--yt" onClick={() => !playing && (bridge.sfx("click"), setPlaying(true))}>
+        {playing ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&mute=1&playsinline=1&rel=0`}
+            title={p.title}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            loading="lazy"
+          />
+        ) : (
+          <>
+            <img src={img ?? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`} alt={p.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+            <span className="pc__play">
+              <Glyph name="play-button" size="52%" />
+            </span>
+          </>
+        )}
+      </div>
+    );
+  }
   if (video && !bad) {
     const toggle = (on: boolean) => {
       const v = ref.current;

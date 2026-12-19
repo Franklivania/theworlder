@@ -516,6 +516,9 @@ export class GlobeEngine {
     };
 
     const onDown = (e: PointerEvent) => {
+      // the first finger (or any mouse press) starts a fresh gesture: a pointer whose "up" the browser
+      // never delivered (focus change, alt-tab) must not turn this tap into a two-finger gesture
+      if (e.isPrimary) pts.clear();
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try {
         el.setPointerCapture(e.pointerId);
@@ -607,20 +610,30 @@ export class GlobeEngine {
       const p = this.pick(l.x, l.y);
       if (p) this.flyTo(p.lat, p.lon, this.alt * EARTH_KM * 0.35, 1.4);
     };
-    const onResize = () => this.resize();
+    // a resize clears the canvas, so it must always be followed by a fresh frame (the loop sleeps when still)
+    const onResize = () => {
+      this.resize();
+      this.wake();
+    };
+    // the canvas can also change size without a window resize (side panels, zoom): watch it directly
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    ro?.observe(el);
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onCancel);
+    el.addEventListener("lostpointercapture", onCancel);
     el.addEventListener("pointerleave", onLeave);
     el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("dblclick", onDbl);
     window.addEventListener("resize", onResize);
     this.unbind = () => {
+      ro?.disconnect();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onCancel);
+      el.removeEventListener("lostpointercapture", onCancel);
       el.removeEventListener("pointerleave", onLeave);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("dblclick", onDbl);

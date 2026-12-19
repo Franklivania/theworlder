@@ -2,7 +2,8 @@ import type { APIRoute } from "astro";
 import { gatherContext, type ExploreRequest } from "../../lib/server/context";
 import { systemPrompt, userPrompt } from "../../lib/server/prompt";
 import { fallbackProgram } from "../../lib/server/fallback";
-import { llmConfig } from "../../lib/server/env";
+import { env, llmConfig } from "../../lib/server/env";
+import { chat, thinkFilter } from "../../lib/server/llm";
 
 export const prerender = false;
 
@@ -23,55 +24,85 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(String(e), { status: 400 });
   }
 
-  const { key, base, model } = llmConfig();
   const enc = new TextEncoder();
 
-  const streamText = (text: string) =>
-    new ReadableStream({
+  // a stream the browser may abandon at any time (a new question, closing the journal): every write
+  // checks first, so an abandoned answer can never throw inside the server and take it down
+  const safeStream = (run: (push: (s: string) => void, isOpen: () => boolean) => Promise<void>, onCancel?: () => void) => {
+    let open = true;
+    return new ReadableStream({
       async start(c) {
-        // reveal statement by statement so the UI still streams in
-        for (const line of text.split("\n")) {
-          c.enqueue(enc.encode(line + "\n"));
-          await new Promise((r) => setTimeout(r, 60));
+        const push = (s: string) => {
+          if (!open || !s) return;
+          try {
+            c.enqueue(enc.encode(s));
+          } catch {
+            open = false;
+          }
+        };
+        try {
+          await run(push, () => open);
+        } catch (e) {
+          console.warn("[explore] stream stopped:", String(e).slice(0, 160));
         }
-        c.close();
+        if (open) {
+          open = false;
+          try {
+            c.close();
+          } catch {}
+        }
+      },
+      cancel() {
+        open = false;
+        onCancel?.();
       },
     });
+  };
 
-  const head = (mode: string, reason = "") => ({ "Content-Type": "text/plain; charset=utf-8", "X-Theworlder-Mode": mode, ...(reason ? { "X-Theworlder-Reason": reason.replace(/[^\x20-\x7e]/g, " ").slice(0, 160) } : {}) });
-  if (!key) return new Response(streamText(await fallbackProgram(req, ctx)), { headers: head("offline", "LLM_API_KEY not found by the server") });
+  const streamText = (text: string) =>
+    safeStream(async (push, isOpen) => {
+      // reveal statement by statement so the UI still streams in
+      for (const line of text.split("\n")) {
+        if (!isOpen()) return;
+        push(line + "\n");
+        await new Promise((r) => setTimeout(r, 45));
+      }
+    });
 
-  const messages = [
-    { role: "system", content: systemPrompt() },
-    ...(req.history ?? []).slice(-4),
-    { role: "user", content: userPrompt(req, ctx) },
-  ];
+  const head = (mode: string, extra: Record<string, string> = {}) => ({
+    "Content-Type": "text/plain; charset=utf-8",
+    "X-Theworlder-Mode": mode,
+    ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, v.replace(/[^\x20-\x7e]/g, " ").slice(0, 200)])),
+  });
+  const storyNote = ctx.story ? `${ctx.story.photos.length} photos` : req.intent === "detail" ? "not found" : "";
 
-  const upstream = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      messages,
-      stream: true,
-      temperature: 0.7,
-      max_tokens: 3500,
-      ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
-    }),
-  }).catch(() => null);
-
-  if (!upstream || !upstream.ok || !upstream.body) {
-    const detail = upstream ? await upstream.text().catch(() => "") : "network";
-    console.warn("[explore] LLM failed, using fallback:", upstream?.status, detail.slice(0, 300));
-    return new Response(streamText(await fallbackProgram(req, ctx)), { headers: head("fallback", `${upstream?.status ?? "network"} ${detail}`) });
+  if (!llmConfig().key && !env("NEBIUS_API_KEY")) {
+    return new Response(streamText(await fallbackProgram(req, ctx)), { headers: head("offline", { "X-Theworlder-Reason": "LLM_API_KEY not found by the server", "X-Theworlder-Story": storyNote }) });
   }
 
-  const reader = upstream.body.getReader();
+  // keep the request small: the last exchange only, with earlier screens reduced to their titles
+  const history = (req.history ?? []).slice(-2).map((m) => ({
+    role: m.role,
+    content: m.role === "assistant" ? summariseProgram(m.content) : String(m.content).slice(0, 300),
+  }));
+  const messages = [{ role: "system", content: systemPrompt() }, ...history, { role: "user", content: userPrompt(req, ctx) }];
+
+  const got = await chat({ tier: "screen", messages, maxTokens: 2600, stream: true, timeoutMs: 9000, deadline: Date.now() + 14000 });
+  const tried = got.attempts.map((a) => `${a.model}:${a.status}`).join(" ");
+
+  if (!got.res) {
+    // every model is resting: answer from real data, and say so on the screen
+    const program = withBusyNote(await fallbackProgram(req, ctx));
+    return new Response(streamText(program), { headers: head("fallback", { "X-Theworlder-Reason": tried || "no model available", "X-Theworlder-Story": storyNote }) });
+  }
+
+  const reader = got.res.body!.getReader();
   const dec = new TextDecoder();
-  const out = new ReadableStream({
-    async start(c) {
+  const strip = thinkFilter();
+  const out = safeStream(
+    async (push, isOpen) => {
       let buf = "";
-      for (;;) {
+      while (isOpen()) {
         const { value, done } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
@@ -84,12 +115,30 @@ export const POST: APIRoute = async ({ request }) => {
           if (data === "[DONE]") continue;
           try {
             const delta = JSON.parse(data).choices?.[0]?.delta?.content;
-            if (delta) c.enqueue(enc.encode(delta));
+            if (delta) push(strip(delta));
           } catch {}
         }
       }
-      c.close();
+      reader.cancel().catch(() => {});
     },
-  });
-  return new Response(out, { headers: head("live") });
+    () => reader.cancel().catch(() => {}),
+  );
+  return new Response(out, { headers: head("live", { "X-Theworlder-Model": `${got.route.provider}/${got.route.model}`, "X-Theworlder-Tried": tried, "X-Theworlder-Story": storyNote }) });
 };
+
+/** "root = Journey("Lagos nights", "...", [...])" → `(showed "Lagos nights")`: enough to continue a thread. */
+function summariseProgram(p: string) {
+  const m = String(p).match(/root\s*=\s*\w+\(\s*"([^"]{0,80})"/);
+  const scenario = String(p).match(/Scenario\(\s*"([^"]{0,200})"/);
+  return `(showed a screen titled "${m?.[1] ?? "untitled"}"${scenario ? `; game step: ${scenario[1]}` : ""})`;
+}
+
+/** Puts a small "the AI is catching its breath" callout at the top of a data-only screen. */
+function withBusyNote(program: string) {
+  const lines = program.split("\n");
+  const i = lines.findIndex((l) => /^root\s*=\s*Journey\(/.test(l));
+  if (i < 0) return program;
+  lines[i] = lines[i].replace(/\[\s*/, "[busyNote, ").replace(/\[busyNote, \]/, "[busyNote]");
+  lines.push(`busyNote = Callout("Our storyteller is catching its breath, so this page is built straight from open data. Ask again in a minute for the full story.", "tip")`);
+  return lines.join("\n");
+}

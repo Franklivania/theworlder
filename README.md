@@ -4,6 +4,8 @@
 
 Built for [Burn the Chat](https://www.burnthechat.com/) (Application track) with [OpenUI](https://www.openui.com/).
 
+Live at [https://theworlder.grabby.lol](https://theworlder.grabby.lol)
+
 ## Run it
 
 ```sh
@@ -68,3 +70,19 @@ npm run assets   # rebuild textures, ambience, traced silhouettes and city files
 - Place summaries and photos: Wikipedia. Weather: [Open-Meteo](https://open-meteo.com).
 - Fonts: Google Fonts via Fontsource (OFL).
 - Architecture scaffold: [frontend-setup](https://www.npmjs.com/package/frontend-setup).
+
+
+## AI, backup AI and live data
+
+| Variable | What it does |
+| --- | --- |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | The main AI (Groq by default). |
+| `LLM_MODELS` | Optional. The models to rotate through, in order. |
+| `NEBIUS_API_KEY`, `NEBIUS_MODELS` | Optional backup AI on Nebius Token Factory. |
+| `MONID_API_KEY` | Optional live data through Monid: real upcoming events (Google Events), real hotels and restaurants with photos (Google Maps) and YouTube videos in the postcards. |
+
+**Model switching.** Groq limits tokens per minute for each model. Each screen tries `gpt-oss-120b`, then `llama-3.3-70b-versatile`, `gpt-oss-20b`, `qwen3.8-27b` and `llama-3.1-8b-instant`, then Nebius. A model that answers 429 rests for the time Groq gives in `retry-after`. Postcard captions use the small models first, so they don't eat into the conversation's limit. If every model is resting, the screen is built from open data and says so at the top.
+
+**Diagnostics.** `/api/health` shows which keys the server sees and which models are resting. `/api/health?probe=1` times every data source from where the app is hosted. `/api/health?probe=models` also sends one tiny request to each model and shows its remaining tokens per minute. Every `/api/explore` response carries `X-Theworlder-Mode` (`live`, `fallback` or `offline`), `X-Theworlder-Model` and `X-Theworlder-Tried`.
+
+**Netlify.** Functions stop after about 10 seconds. The postcards route gives each source a share of an 8.5-second budget and drops a slow source rather than fail the whole deck. Captions only use the time that is left.

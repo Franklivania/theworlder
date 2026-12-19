@@ -84,6 +84,7 @@ export function PostcardLayer({ cca2, theme, city, lite, open, onClose, onCity, 
         if (city.hub) {
           qs.set("hubLat", String(city.hub.lat));
           qs.set("hubLon", String(city.hub.lon));
+          qs.set("hubName", city.hub.name);
         }
       }
     }
