@@ -191,6 +191,8 @@ export async function eventCards(cc: string, country: string, place: string, at:
 }
 
 /** Dishes the country is known for: Wikidata first (with photos), Wikipedia search to fill gaps. */
+const GENERIC_FOOD = /^(?:(?:list|outline|index|glossary|history) of\b|(?:national|traditional|staple|street|comfort|side|main|signature) (?:dish|dishes|food|foods)$|(?:dish|dishes|food|cuisine|cooking|meal|recipe)$)/i;
+
 export async function foodCards(country: string, at: { lat: number; lon: number }): Promise<Card[]> {
   // the Wikipedia search runs alongside Wikidata, so a slow Wikidata never leaves the plate empty
   const search = wikiFind(`traditional dish of ${country} cuisine`, 10, "food");
@@ -211,7 +213,8 @@ export async function foodCards(country: string, at: { lat: number; lon: number 
     rows.sort((a, b) => Number(!!b.img) - Number(!!a.img));
   }
   if (rows.filter((r) => r.img).length < 6) {
-    const more = await search;
+    // a search can return general articles ("National dish", "List of …") whose photo is from anywhere
+    const more = (await search).filter((m) => !GENERIC_FOOD.test(m.title.trim()));
     rows = dedupe([...rows, ...more.map((m) => ({ ...m, lat: at.lat, lon: at.lon, tag: "Dish" }))]);
   }
   return rows.slice(0, 14);

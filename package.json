@@ -9,6 +9,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "start": "node ./dist/server/entry.mjs",
+    "og": "node scripts/build-og.mjs",
     "assets": "node scripts/build-assets.mjs && node scripts/build-ambience.mjs && python3 scripts/trace-silhouettes.py && node scripts/build-cities.mjs"
   },
   "dependencies": {

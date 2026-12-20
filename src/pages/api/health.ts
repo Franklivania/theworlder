@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { env, llmConfig } from "../../lib/server/env";
+import { llmConfig } from "../../lib/server/env";
 import { restingSnapshot, routes } from "../../lib/server/llm";
 import { monidEvents, monidLog, monidOn, monidPlaces, monidVideos } from "../../lib/server/monid";
 import { commonsVideos, eventCards, foodCards, placeStory, sightCards, sourceFailures, stayCards, wikiNear } from "../../lib/server/sources";
@@ -15,7 +15,6 @@ export const GET: APIRoute = async ({ url }) => {
     keyLength: key?.length ?? 0,
     base,
     model,
-    nebius: !!env("NEBIUS_API_KEY"),
     monid: monidOn(),
     models: routes("screen").map((r) => `${r.provider}/${r.model}`),
     resting: restingSnapshot(),

@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { gatherContext, type ExploreRequest } from "../../lib/server/context";
 import { systemPrompt, userPrompt } from "../../lib/server/prompt";
 import { fallbackProgram } from "../../lib/server/fallback";
-import { env, llmConfig } from "../../lib/server/env";
+import { llmConfig } from "../../lib/server/env";
 import { chat, thinkFilter } from "../../lib/server/llm";
 
 export const prerender = false;
@@ -76,7 +76,7 @@ export const POST: APIRoute = async ({ request }) => {
   });
   const storyNote = ctx.story ? `${ctx.story.photos.length} photos` : req.intent === "detail" ? "not found" : "";
 
-  if (!llmConfig().key && !env("NEBIUS_API_KEY")) {
+  if (!llmConfig().key) {
     return new Response(streamText(await fallbackProgram(req, ctx)), { headers: head("offline", { "X-Theworlder-Reason": "LLM_API_KEY not found by the server", "X-Theworlder-Story": storyNote }) });
   }
 

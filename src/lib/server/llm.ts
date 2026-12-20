@@ -2,16 +2,13 @@ import { env, llmConfig } from "./env";
 
 /**
  * Every model we may talk to, tried in order. Groq limits tokens per minute *per model*, so when one
- * model is busy (429) we rest it for exactly as long as Groq says and move to the next. Nebius Token
- * Factory (OpenAI-compatible) is the backup when every Groq model is resting.
+ * model is busy (429) we rest it for exactly as long as Groq says and move to the next.
  *
  *   LLM_API_KEY / LLM_BASE_URL / LLM_MODEL   the primary provider (Groq by default)
  *   LLM_MODELS        optional comma list that replaces the default Groq rotation
- *   NEBIUS_API_KEY    optional backup provider
- *   NEBIUS_MODELS     optional comma list (default: DeepSeek V4.1 Flash)
  */
 export interface Route {
-  provider: "groq" | "nebius" | "custom";
+  provider: "groq" | "custom";
   base: string;
   key: string;
   model: string;
@@ -24,7 +21,6 @@ export type Tier = "screen" | "caption";
 const GROQ_SCREEN = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
 // short JSON captions: the smaller model first so captions rarely touch the conversation's budget
 const GROQ_CAPTION = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.1-8b-instant", "openai/gpt-oss-120b"];
-const NEBIUS_BASE = "https://api.tokenfactory.nebius.com/v1";
 
 const list = (v?: string) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
@@ -36,11 +32,6 @@ export function routes(tier: Tier): Route[] {
     const custom = list(env("LLM_MODELS"));
     const models = custom.length ? custom : isGroq ? (tier === "caption" ? GROQ_CAPTION : [model, ...GROQ_SCREEN]) : [model];
     for (const m of new Set(models)) out.push({ provider: isGroq ? "groq" : "custom", base, key, model: m });
-  }
-  const nk = env("NEBIUS_API_KEY");
-  if (nk) {
-    const nm = list(env("NEBIUS_MODELS"));
-    for (const m of nm.length ? nm : ["deepseek-ai/DeepSeek-V4.1-Flash-1017"]) out.push({ provider: "nebius", base: NEBIUS_BASE, key: nk, model: m });
   }
   return out;
 }

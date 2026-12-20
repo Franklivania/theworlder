@@ -133,7 +133,11 @@ export default function World() {
       if (focusCity) fly(focusCity.lat, focusCity.lon, 120, 2.4);
       else {
         const radius = Math.sqrt(c.areaSr / Math.PI);
-        fly(c.centroid[1], c.centroid[0], Math.min(9000, Math.max(450, radius * 6371 * 3.2)), 2.4);
+        const alt = Math.min(9000, Math.max(450, radius * 6371 * 3.2));
+        // aim a little south of the middle so the country sits above the bottom toolbar and its
+        // southern towns (Accra, Lagos…) stay tappable instead of landing under the dock
+        const lift = (alt / 6371) * (180 / Math.PI) * 0.1;
+        fly(Math.max(-85, c.centroid[1] - lift), c.centroid[0], alt, 2.4);
       }
       if (c.cca2) loadCities(c.cca2);
       if (c.cca2 && !same) {

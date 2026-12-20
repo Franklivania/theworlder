@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { findCountry, topCities } from "../../lib/server/context";
 import { cityCards, commonsPhotos, commonsVideos, dedupe, eventCards, foodCards, sightCards, stayCards, wikiFind, wikiNear, type Card, type Kind } from "../../lib/server/sources";
 import { curate, firstSentence } from "../../lib/server/curate";
-import { env, llmConfig } from "../../lib/server/env";
+import { llmConfig } from "../../lib/server/env";
 import { monidEvents, monidOn, monidPlaces, monidVideos } from "../../lib/server/monid";
 
 export const prerender = false;
@@ -114,7 +114,7 @@ export const GET: APIRoute = async ({ url }) => {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=300",
-      "X-Theworlder-Mode": captioned ? "live" : llmConfig().key || env("NEBIUS_API_KEY") ? "fallback" : "offline",
+      "X-Theworlder-Mode": captioned ? "live" : llmConfig().key ? "fallback" : "offline",
       "X-Theworlder-Count": String(cards.length),
       "X-Theworlder-Ms": String(Date.now() - started),
       "X-Theworlder-Monid": live ? "on" : "off",

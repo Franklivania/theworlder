@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
+  <url>
+    <loc>https://theworlder.grabby.lol/</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://theworlder.grabby.lol/og-image.png</image:loc>
+      <image:title>theworlder · an atlas that listens</image:title>
+      <image:caption>An interactive 3D planet that changes its colour, music, script and stories for every country. Built by Chibuzo Franklin Odigbo (Franklivania).</image:caption>
+    </image:image>
+  </url>
+</urlset>

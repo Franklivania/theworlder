@@ -1,0 +1,17 @@
+/* TEAM */
+Creator & Developer: Chibuzo Franklin Odigbo (Franklivania)
+Site: https://chibuzo.com.ng/
+GitHub: https://github.com/Franklivania
+X: https://x.com/Franklivania
+LinkedIn: https://www.linkedin.com/in/franklin-odigbo/
+Instagram: https://www.instagram.com/franklivania/
+Bluesky: https://bsky.app/profile/franklivania.bsky.social
+Buy Me a Coffee: https://buymeacoffee.com/franklivania
+??Fiverr: https://www.fiverr.com/chibuzo_odigbo
+Location: Nsukka, Enugu State, Nigeria
+
+/* SITE */
+URL: https://theworlder.grabby.lol/
+Repository: https://github.com/Franklivania/theworlder
+Standards: HTML5, CSS3, TypeScript, WebGL
+Stack: Astro, React, Three.js, OpenUI

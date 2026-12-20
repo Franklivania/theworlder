@@ -1,0 +1,21 @@
+{
+  "name": "theworlder · an atlas that listens",
+  "short_name": "theworlder",
+  "description": "An interactive 3D planet that changes its colour, music, script and stories for every country. Built by Chibuzo Franklin Odigbo (Franklivania).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "lang": "en",
+  "categories": ["education", "travel", "music", "entertainment"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

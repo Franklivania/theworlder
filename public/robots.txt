@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Host: https://theworlder.grabby.lol
+Sitemap: https://theworlder.grabby.lol/sitemap.xml

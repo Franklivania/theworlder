@@ -72,16 +72,15 @@ npm run assets   # rebuild textures, ambience, traced silhouettes and city files
 - Architecture scaffold: [frontend-setup](https://www.npmjs.com/package/frontend-setup).
 
 
-## AI, backup AI and live data
+## AI and live data
 
 | Variable | What it does |
 | --- | --- |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | The main AI (Groq by default). |
 | `LLM_MODELS` | Optional. The models to rotate through, in order. |
-| `NEBIUS_API_KEY`, `NEBIUS_MODELS` | Optional backup AI on Nebius Token Factory. |
 | `MONID_API_KEY` | Optional live data through Monid: real upcoming events (Google Events), real hotels and restaurants with photos (Google Maps) and YouTube videos in the postcards. |
 
-**Model switching.** Groq limits tokens per minute for each model. Each screen tries `gpt-oss-120b`, then `llama-3.3-70b-versatile`, `gpt-oss-20b`, `qwen3.8-27b` and `llama-3.1-8b-instant`, then Nebius. A model that answers 429 rests for the time Groq gives in `retry-after`. Postcard captions use the small models first, so they don't eat into the conversation's limit. If every model is resting, the screen is built from open data and says so at the top.
+**Model switching.** Groq limits tokens per minute for each model. Each screen tries `gpt-oss-120b`, then `qwen3.8-27b`, `gpt-oss-20b`, `llama-3.3-70b-versatile` and `llama-3.1-8b-instant`. A model that answers 429 rests for the time Groq gives in `retry-after`. Postcard captions use the small models first, so they don't eat into the conversation's limit. If every model is resting, the screen is built from open data and says so at the top.
 
 **Diagnostics.** `/api/health` shows which keys the server sees and which models are resting. `/api/health?probe=1` times every data source from where the app is hosted. `/api/health?probe=models` also sends one tiny request to each model and shows its remaining tokens per minute. Every `/api/explore` response carries `X-Theworlder-Mode` (`live`, `fallback` or `offline`), `X-Theworlder-Model` and `X-Theworlder-Tried`.
 

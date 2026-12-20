@@ -10,6 +10,7 @@ import netlify from "@astrojs/netlify";
 const onNetlify = process.env.NETLIFY === "true" || process.env.DEPLOY_TARGET === "netlify";
 
 export default defineConfig({
+  site: "https://theworlder.grabby.lol",
   integrations: [react()],
   adapter: onNetlify ? netlify({ edgeMiddleware: false }) : node({ mode: "standalone" }),
   output: "static",
