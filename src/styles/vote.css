@@ -1,0 +1,146 @@
+/* Burn the Chat upvote stripe. The app starts below it; dismissing it gives the space back. */
+:root {
+  --vote-h: 2.25rem;
+}
+html.vote-off {
+  --vote-h: 0px;
+}
+html.vote-off .vote {
+  display: none;
+}
+
+.world {
+  top: var(--vote-h);
+}
+
+.vote {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--vote-h);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0 2.75rem;
+  overflow: hidden;
+  color: #fff7e8;
+  font-family: "Inter Tight Variable", system-ui, sans-serif;
+  font-size: 0.875rem;
+  background: linear-gradient(90deg, #b8160d, #e8401a 30%, #f2611d 50%, #e8401a 70%, #b8160d);
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.25);
+}
+
+/* flames licking up from the bottom edge */
+.vote::before {
+  content: "";
+  position: absolute;
+  inset: auto -10% 0 -10%;
+  height: 70%;
+  pointer-events: none;
+  opacity: 0.55;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='28' viewBox='0 0 120 28'%3E%3Cpath d='M0 28c4-6 2-12 8-16 0 6 4 8 6 6 2-4-1-9 4-14 1 8 6 10 8 14 2-3 1-7 5-9 0 6 5 9 4 19zm40 0c3-5 1-10 7-13 0 5 3 7 5 5 2-5 0-8 4-12 2 7 6 9 7 13 2-2 2-5 5-7 1 5 4 8 3 14zm40 0c4-6 2-11 8-15 0 6 4 7 6 5 1-4-1-8 4-13 1 8 6 10 7 14 2-3 2-6 5-8 0 6 5 9 4 17z' fill='%23ffc23a'/%3E%3C/svg%3E")
+    repeat-x bottom / 7.5rem 100%;
+  animation: vote-flicker 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes vote-flicker {
+  from { transform: translateX(0) scaleY(0.9); transform-origin: bottom; }
+  to { transform: translateX(-3.75rem) scaleY(1.08); transform-origin: bottom; }
+}
+
+.vote__text {
+  position: relative;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.vote__text b {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.vote__go {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: #fff4e2;
+  color: #2a0d05;
+  font-weight: 650;
+  font-size: 0.8125rem;
+  text-decoration: none;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.vote__go:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.25);
+}
+
+.vote__go:focus-visible,
+.vote__close:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 2px;
+}
+
+.vote__go svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.vote__close {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  translate: 0 -50%;
+  width: 1.75rem;
+  height: 1.75rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff7e8;
+  cursor: pointer;
+}
+
+.vote__close:hover {
+  background: rgb(0 0 0 / 0.18);
+}
+
+.vote__close svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.vote__short {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .vote {
+    padding: 0 2.5rem 0 0.75rem;
+    justify-content: space-between;
+  }
+  .vote__long {
+    display: none;
+  }
+  .vote__short {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vote::before {
+    animation: none;
+  }
+}

@@ -63,11 +63,13 @@ export const GET: APIRoute = async ({ url }) => {
     return dedupe([...m, ...base]);
   };
   const stays = async () => {
-    const m = live ? await within(monidPlaces(`hotels in ${area}`, "stay", at, 5000), 5200, []) : [];
-    return m.length ? m : within(stayCards(at.lat, at.lon), 4000, []);
+    // Google Maps through Monid can take ~8 s; OpenStreetMap runs alongside as the fallback. A slow lookup
+    // keeps going in the background (see monid.ts), so opening the city usually warms this tab already.
+    const [m, osm] = await Promise.all([live ? within(monidPlaces(`hotels in ${area}`, "stay", at, 7000), 7200, []) : Promise.resolve([]), within(stayCards(at.lat, at.lon), 4000, [])]);
+    return m.length ? m : osm;
   };
   const food = async () => {
-    const [m, dishes] = await Promise.all([live ? within(monidPlaces(`best local restaurants in ${area}`, "food", at, 5000), 5200, []) : Promise.resolve([]), foodCards(country.name, at)]);
+    const [m, dishes] = await Promise.all([live ? within(monidPlaces(`best local restaurants in ${area}`, "food", at, 7000), 7200, []) : Promise.resolve([]), foodCards(country.name, at)]);
     // dishes first, then real places to eat them
     return dedupe([...dishes.slice(0, 6), ...m.slice(0, 6).map((c) => ({ ...c, tag: c.tag || "Where to eat" })), ...dishes.slice(6)]);
   };

@@ -7,11 +7,14 @@ import "../styles/global.css";
 import "../styles/world.css";
 import "../styles/explorer.css";
 import "../styles/postcards.css";
+import "../styles/vote.css";
 import World from "../components/world.tsx";
 import { AUTHOR, SITE, buildJsonLd } from "../lib/seo";
 
 const canonicalUrl = `${SITE.url}/`;
 const jsonLd = buildJsonLd();
+const VOTE_URL =
+  "https://www.burnthechat.com/leaderboard/?project=facfc9d7-8da1-4b8d-80d9-cd4ae6c7a59b&utm_source=theworlder&utm_medium=site&utm_campaign=burn_the_chat&utm_content=facfc9d7-8da1-4b8d-80d9-cd4ae6c7a59b";
 ---
 
 <!doctype html>
@@ -19,6 +22,10 @@ const jsonLd = buildJsonLd();
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      // hide the upvote stripe before first paint for people who closed it
+      try { if (localStorage.getItem("tw-vote-off") === "1") document.documentElement.classList.add("vote-off"); } catch {}
+    </script>
 
     <!-- Primary SEO -->
     <title>{SITE.title}</title>
@@ -74,6 +81,26 @@ const jsonLd = buildJsonLd();
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>
   <body data-ornament="dust">
+    <aside class="vote" aria-label="Upvote TheWorlder on Burn the Chat">
+      <span class="vote__text">
+        <span class="vote__long">Enjoying <b>TheWorlder</b>? It's in the Burn the Chat buildathon. Your upvote helps.</span>
+        <span class="vote__short"><b>TheWorlder</b> on Burn the Chat</span>
+      </span>
+      <a class="vote__go" href={VOTE_URL} target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+        Upvote
+      </a>
+      <button class="vote__close" type="button" aria-label="Hide this bar" id="vote-close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </aside>
+    <script is:inline>
+      document.getElementById("vote-close")?.addEventListener("click", () => {
+        document.documentElement.classList.add("vote-off");
+        try { localStorage.setItem("tw-vote-off", "1"); } catch {}
+        window.dispatchEvent(new Event("resize"));
+      });
+    </script>
     <World client:only="react" />
     <noscript>
       <main style="max-width:42rem;margin:4rem auto;padding:1.5rem;font-family:serif;color:#ecdfc4;background:#0b1020;">

@@ -18,7 +18,15 @@ const SHAPES: Record<"GET" | "POST", Shape[]> = {
   GET: [(p) => ({ queryParams: p }), (p) => p],
   POST: [(p) => p, (p) => ({ body: p }), (p) => ({ queryParams: p })],
 };
-const shapeFor = new Map<string, number>();
+// the input shapes these endpoints take (checked against the live API on 20 Dec 2026)
+const shapeFor = new Map<string, number>([
+  ["serpapi/google/events", 0],
+  ["litescrape/google/maps", 0],
+  ["sft/free/youtube/search", 0],
+]);
+// a lookup keeps running after a caller stops waiting, so a slow answer still lands in the cache
+const inflight = new Map<string, Promise<unknown | null>>();
+const BACKGROUND_MS = 20000;
 const cache = new Map<string, { t: number; v: unknown }>();
 export const monidLog: { at: string; endpoint: string; status: string; ms: number }[] = [];
 
@@ -27,19 +35,25 @@ function log(endpoint: string, status: string, t0: number) {
   monidLog.length = Math.min(monidLog.length, 20);
 }
 
-export async function monidRun(
-  provider: string,
-  endpoint: string,
-  params: Record<string, unknown>,
-  opts: { method: "GET" | "POST"; timeoutMs: number; maxCost: number },
-): Promise<unknown | null> {
+type RunOpts = { method: "GET" | "POST"; timeoutMs: number; maxCost: number };
+
+/** Waits up to opts.timeoutMs for an answer; the lookup itself may run on for up to 20 s and fill the cache. */
+export async function monidRun(provider: string, endpoint: string, params: Record<string, unknown>, opts: RunOpts): Promise<unknown | null> {
   const key = env("MONID_API_KEY");
   if (!key) return null;
-  const id = `${provider}${endpoint}`;
-  const ck = id + JSON.stringify(params);
+  const ck = `${provider}${endpoint}` + JSON.stringify(params);
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.t < 1000 * 60 * 60) return hit.v;
+  let run = inflight.get(ck);
+  if (!run) {
+    run = runOnce(key, provider, endpoint, params, ck, { ...opts, timeoutMs: Math.max(opts.timeoutMs, BACKGROUND_MS) }).finally(() => inflight.delete(ck));
+    inflight.set(ck, run);
+  }
+  return Promise.race([run, new Promise<null>((ok) => setTimeout(() => ok(null), opts.timeoutMs))]);
+}
 
+async function runOnce(key: string, provider: string, endpoint: string, params: Record<string, unknown>, ck: string, opts: RunOpts): Promise<unknown | null> {
+  const id = `${provider}${endpoint}`;
   const t0 = Date.now();
   const deadline = t0 + opts.timeoutMs;
   const shapes = SHAPES[opts.method];
@@ -58,7 +72,7 @@ export async function monidRun(
       let j: any = await r.json().catch(() => null);
       // input the endpoint did not accept: try the next shape (validation errors are not charged)
       if (r.status === 400 && !shapeFor.has(id)) {
-        log(id, `400 shape ${i}: ${String(j?.message ?? "").slice(0, 80)}`, t0);
+        log(id, `400 shape ${i}: ${String(j?.message ?? "").slice(0, 240)}`, t0);
         continue;
       }
       // slower providers answer later: poll until the deadline
@@ -97,7 +111,7 @@ const id = (k: string, t: string) => `${k}:${t}`.toLowerCase().replace(/\s+/g, "
 
 /** Real upcoming events in a place (concerts, festivals, markets) from Google Events. */
 export async function monidEvents(place: string, country: string, at: { lat: number; lon: number }, timeoutMs = 5000): Promise<Card[]> {
-  const out = await monidRun("serpapi", "/google/events", { q: `Events in ${place}, ${country}`, hl: "en" }, { method: "GET", timeoutMs, maxCost: 0.02 });
+  const out = await monidRun("serpapi", "/google/events", { q: `Events in ${place}, ${country}` }, { method: "GET", timeoutMs, maxCost: 0.02 });
   return arr(out, "events_results", "events")
     .filter((e) => e?.title)
     .slice(0, 8)
@@ -121,7 +135,7 @@ export async function monidPlaces(query: string, kind: "stay" | "food" | "sight"
   const out = await monidRun(
     "litescrape",
     "/google/maps",
-    { q: query, ll: `@${at.lat.toFixed(5)},${at.lon.toFixed(5)},14z`, hl: "en" },
+    { type: "search", q: query, ll: `@${at.lat.toFixed(5)},${at.lon.toFixed(5)},14z` },
     { method: "GET", timeoutMs, maxCost: 0.002 },
   );
   return arr(out, "local_results", "places", "results")

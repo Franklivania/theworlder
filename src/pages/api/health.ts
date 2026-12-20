@@ -20,7 +20,7 @@ export const GET: APIRoute = async ({ url }) => {
     resting: restingSnapshot(),
   };
   if (url.searchParams.get("probe")) {
-    out.probe = await probe(url.searchParams.get("probe") === "models");
+    out.probe = await probe(url.searchParams.get("probe") === "models", Number(url.searchParams.get("monidMs")) || 7000);
     return new Response(JSON.stringify(out, null, 2), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   }
   if (key) {
@@ -55,7 +55,7 @@ const timed = async <T,>(label: string, p: () => Promise<T>, show: (v: T) => unk
   }
 };
 
-async function probe(withModels: boolean) {
+async function probe(withModels: boolean, monidMs = 7000) {
   const at = { lat: 6.4541, lon: 3.3947 }; // Lagos
   const jobs: Promise<unknown>[] = [
     timed("wikipedia story (Olumo Rock)", () => placeStory("Olumo Rock"), (s) => (s ? { title: s.title, paragraphs: s.paragraphs.length, photos: s.photos.length, nearby: s.nearby.length } : null)),
@@ -68,9 +68,9 @@ async function probe(withModels: boolean) {
   ];
   if (monidOn()) {
     jobs.push(
-      timed("monid google events", () => monidEvents("Lagos", "Nigeria", at, 7000), (l) => l.slice(0, 3).map((c) => `${c.title} · ${c.when ?? ""} · img:${!!c.img}`)),
-      timed("monid google maps hotels", () => monidPlaces("hotels in Lagos, Nigeria", "stay", at, 7000), (l) => l.slice(0, 3).map((c) => `${c.title} · ${c.blurb} · img:${!!c.img}`)),
-      timed("monid youtube", () => monidVideos("Lagos Nigeria festival", at, 7000), (l) => l.slice(0, 3).map((c) => `${c.title} · img:${!!c.img}`)),
+      timed("monid google events", () => monidEvents("Lagos", "Nigeria", at, monidMs), (l) => l.slice(0, 3).map((c) => `${c.title} · ${c.when ?? ""} · img:${!!c.img}`), monidMs + 500),
+      timed("monid google maps hotels", () => monidPlaces("hotels in Lagos, Nigeria", "stay", at, monidMs), (l) => l.slice(0, 3).map((c) => `${c.title} · ${c.blurb} · img:${!!c.img}`), monidMs + 500),
+      timed("monid youtube", () => monidVideos("Lagos Nigeria festival", at, monidMs), (l) => l.slice(0, 3).map((c) => `${c.title} · img:${!!c.img}`), monidMs + 500),
     );
   }
   if (withModels) {
