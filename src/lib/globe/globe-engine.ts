@@ -864,7 +864,20 @@ export class GlobeEngine {
       if (!el) {
         el = document.createElement("button");
         el.className = "city-label";
-        el.addEventListener("click", () => {
+        // labels move as the globe redraws, so the release can land beside the label and the browser
+        // never fires "click": count a press on the label and a release close to it as the tap
+        el.addEventListener("pointerdown", (e) => {
+          const d = el!.dataset;
+          const city = { name: d.name!, cc: d.cc!, lat: Number(d.lat), lon: Number(d.lon) };
+          const x0 = e.clientX, y0 = e.clientY, t0 = performance.now();
+          const up = (u: PointerEvent) => {
+            window.removeEventListener("pointerup", up, true);
+            if (Math.hypot(u.clientX - x0, u.clientY - y0) < 8 && performance.now() - t0 < 700) this.cb.onCityClick?.(city);
+          };
+          window.addEventListener("pointerup", up, true);
+        });
+        el.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
           const d = el!.dataset;
           this.cb.onCityClick?.({ name: d.name!, cc: d.cc!, lat: Number(d.lat), lon: Number(d.lon) });
         });
